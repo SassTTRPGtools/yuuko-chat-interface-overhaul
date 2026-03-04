@@ -25,6 +25,12 @@ import { FLAG_SCOPE, FLAG_KEY, MODULE_ID } from "./config.js"; // 打字狀態�
 import { AvatarSelector, InlineAvatarPicker } from "./avatar-selector.js"; // 頭像選擇器
 import { ChatExportDialog } from "./chat-exporter.js"; // 聊天記錄匯出
 import { AboutDialog } from "./about-dialog.js"; // 關於本模組對話框
+import {
+    isRpTextOnlyMode,
+    getVisibleRpTextMessages,
+    sendRpTextMessage,
+    clearRpTextLog
+} from "./rp-chat-service.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -103,6 +109,19 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // --- 監聽設定變更，即時更新視窗樣式 ---
         Hooks.on("YCIO_UpdateStyle", () => this._applyCustomStyles());
+
+        Hooks.on("YCIO_RPLogUpdated", async () => {
+            if (!this.element) return;
+            this._messageCache.clear();
+            await this.render({ parts: ["content", "tabs"] });
+        });
+
+        Hooks.on("YCIO_RPModeChanged", async () => {
+            this._messageCache.clear();
+            if (this.element) {
+                await this.render({ parts: ["tabs", "content", "input"] });
+            }
+        });
     }
 
     /**
@@ -325,8 +344,11 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
         });
 
         if (confirmed) {
-            // 呼叫 FVTT 核心的刪除方法
-            await game.messages.flush();
+            if (isRpTextOnlyMode()) {
+                await clearRpTextLog();
+            } else {
+                await game.messages.flush();
+            }
             ui.notifications.info(game.i18n.localize("YCIO.Clearer.Notification"));
         }
     }
@@ -358,6 +380,23 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
             active: s.id === this.activeTab,
             hasUnread: this._unreadTabs.has(s.id) // 標記是否有未讀訊息
         }));
+
+        if (isRpTextOnlyMode()) {
+            const filteredMessages = getVisibleRpTextMessages(this.activeTab, 200);
+            this._contextMessageElements = filteredMessages.map(m => this._buildRPTextMessageElement(m));
+
+            const inputEl = this.element?.querySelector("#chat-message-input");
+            const draftContent = inputEl ? inputEl.value : "";
+
+            return {
+                scenes,
+                activeTab: this.activeTab,
+                oocHasUnread: this._unreadTabs.has("ooc"),
+                speakers: prepareSpeakerList(),
+                draftContent,
+                isGM: game.user.isGM
+            };
+        }
 
         // 2. 準備訊息列表 (根據當前 activeTab 過濾)
         const allMessages = game.messages.contents;
@@ -509,7 +548,8 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
 
                 // 接管系統的選單按鈕
                 // 監聽整個 log 區域的點擊事件
-                log.addEventListener("click", (ev) => {
+                if (!isRpTextOnlyMode()) {
+                    log.addEventListener("click", (ev) => {
                     // 檢查被點擊的元素是否為 [data-context-menu] 或其子元素 (例如 icon)
                     const btn = ev.target.closest("[data-context-menu]");
 
@@ -533,12 +573,15 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
                             messageEl.dispatchEvent(contextEvent);
                         }
                     }
-                }, { capture: true });
+                    }, { capture: true });
+                }
 
                 this._programmaticScroll = true;
                 setTimeout(() => {
                     log.scrollTop = log.scrollHeight;
-                    this._initializeContextMenu(log);
+                    if (!isRpTextOnlyMode()) {
+                        this._initializeContextMenu(log);
+                    }
                     setTimeout(() => { this._programmaticScroll = false; }, 50);
                 }, 0);
             }
@@ -683,6 +726,12 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
                 const isWaiting = game.user.getFlag(FLAG_SCOPE, "isWaiting");
                 // 如果 flag 為 true，加上 active class
                 waitBtn.classList.toggle("YCIO-active", !!isWaiting);
+            }
+
+            if (isRpTextOnlyMode()) {
+                const quickRollBtn = this.element.querySelector("#YCIO-quick-roll-btn");
+                const quickRollWrapper = quickRollBtn?.closest(".YCIO-quick-roll-wrapper");
+                if (quickRollWrapper) quickRollWrapper.style.display = "none";
             }
 
             // 6. 快速擲骰面板事件綁定
@@ -1066,6 +1115,11 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
      * 手動換皮：抽換聊天容器內的訊息，避免摧毀容器本身
      */
     async _refreshChatLogDOM() {
+        if (isRpTextOnlyMode()) {
+            await this.render({ parts: ["content"] });
+            return;
+        }
+
         const log = this.element.querySelector("#custom-chat-log");
         if (!log) return;
 
@@ -1142,6 +1196,11 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
      * 2. 觸發「載入舊訊息」
      */
     async _onChatScroll(event) {
+        if (isRpTextOnlyMode()) {
+            this._toggleJumpToBottomButton();
+            return;
+        }
+
         if (this._programmaticScroll) return;
         const log = event.target;
 
@@ -1446,6 +1505,29 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
      * @param {string} content - 準備發送的內容
      */
     async _processMessage(content) {
+        if (isRpTextOnlyMode()) {
+            try {
+                const speakerSelect = this.element.querySelector("#chat-speaker-select");
+                const value = speakerSelect ? speakerSelect.value : "ooc";
+                const { speaker, actorDoc, user } = getSpeakerFromSelection(value);
+                const targetDoc = actorDoc || user;
+                const parsedContent = parseInlineAvatars(content, targetDoc);
+                const avatarUrl = resolveCurrentAvatar({ speaker, user });
+                const speakerName = speaker?.alias || game.user.name;
+
+                await sendRpTextMessage({
+                    content: parsedContent,
+                    tabId: this.activeTab,
+                    speakerName,
+                    avatarUrl
+                });
+            } catch (err) {
+                console.error("YCIO | RP 訊息發送錯誤:", err);
+                ui.notifications.error("YCIO | RP 訊息送出失敗。");
+            }
+            return;
+        }
+
         // 在 Class 內決定誰是發話者 (UI 狀態邏輯)
         const speakerSelect = this.element.querySelector("#chat-speaker-select");
         const value = speakerSelect ? speakerSelect.value : "ooc";
@@ -1768,5 +1850,52 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
         if (log) {
             log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
         }
+    }
+
+    _buildRPTextMessageElement(message) {
+        const li = document.createElement("li");
+        li.classList.add("message", "chat-message");
+        li.dataset.messageId = message.id;
+
+        // 只在有頭像 URL 時才渲染頭像欄位
+        if (message.avatarUrl) {
+            const avatarDiv = document.createElement("div");
+            avatarDiv.classList.add("message-avatar");
+            const img = document.createElement("img");
+            img.src = message.avatarUrl;
+            img.alt = message.speakerName || message.userName || "Avatar";
+            avatarDiv.appendChild(img);
+            li.appendChild(avatarDiv);
+        }
+
+        const bodyDiv = document.createElement("div");
+        bodyDiv.classList.add("message-body");
+
+        const header = document.createElement("header");
+        header.classList.add("message-header");
+
+        const sender = document.createElement("span");
+        sender.classList.add("message-sender");
+        sender.textContent = message.speakerName || message.userName || "Unknown";
+
+        const timestamp = document.createElement("time");
+        timestamp.classList.add("message-timestamp");
+        timestamp.dateTime = new Date(message.timestamp).toISOString();
+        timestamp.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+
+        header.appendChild(sender);
+        header.appendChild(timestamp);
+
+        const content = document.createElement("div");
+        content.classList.add("message-content");
+        content.innerHTML = message.content || "";
+
+        bodyDiv.appendChild(header);
+        bodyDiv.appendChild(content);
+        li.appendChild(bodyDiv);
+        return li;
     }
 }

@@ -204,6 +204,8 @@ export function resolveCurrentAvatar(message) {
         // 檢查 Actor 身上是否有選中特定頭像
         if (actorDoc) {
             const customAvatar = actorDoc.getFlag(MODULE_ID, "currentAvatar");
+            // 如果選擇「不顯示」(__NO_AVATAR__)，返回空字符串
+            if (customAvatar === "__NO_AVATAR__") return "";
             if (customAvatar) return customAvatar;
         }
 
@@ -212,6 +214,8 @@ export function resolveCurrentAvatar(message) {
             const user = messageUser.id ? messageUser : game.users.get(messageUser);
             if (user) {
                 const customAvatar = user.getFlag(MODULE_ID, "currentAvatar");
+                // 如果選擇「不顯示」(__NO_AVATAR__)，返回空字符串
+                if (customAvatar === "__NO_AVATAR__") return "";
                 if (customAvatar) return customAvatar;
             }
         }

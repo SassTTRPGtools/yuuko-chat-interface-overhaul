@@ -5,6 +5,7 @@
 
 import { FloatingChat } from "./floating-chat.js";
 import { registerSettings } from "./config.js";
+import { initRpTextSocketBridge, isRpTextOnlyMode } from "./rp-chat-service.js";
 
 // 用於儲存視窗實例，讓下方的 Hooks 可以存取它
 let floatingChatInstance;
@@ -23,6 +24,8 @@ Hooks.once("init", () => {
 
 Hooks.once("ready", () => {
     console.log("YCIO | 模組準備就緒 (Ready)");
+    initRpTextSocketBridge();
+
     // 初始化原生側邊欄顯示狀態
     updateNativeSidebarVisibility();
     // 建立視窗實例
@@ -66,6 +69,8 @@ function updateNativeSidebarVisibility() {
  * 當有人發送訊息時，將其插入到自定義視窗中
  */
 Hooks.on("createChatMessage", (message, options, userId) => {
+    if (isRpTextOnlyMode()) return;
+
     // Debug用
     // console.log("YCIO Debug | 新訊息原始資料:", message);
 
@@ -80,6 +85,8 @@ Hooks.on("createChatMessage", (message, options, userId) => {
  * 當訊息被刪除時，通知視窗移除對應的 DOM 元素
  */
 Hooks.on("deleteChatMessage", (message, options, userId) => {
+    if (isRpTextOnlyMode()) return;
+
     if (floatingChatInstance?.rendered) {
         floatingChatInstance.deleteMessageFromDOM(message.id);
     }
@@ -90,6 +97,8 @@ Hooks.on("deleteChatMessage", (message, options, userId) => {
  * 例如：內容修改、GM 將訊息設為公開/隱藏等
  */
 Hooks.on("updateChatMessage", (message, changes, options, userId) => {
+    if (isRpTextOnlyMode()) return;
+
     if (floatingChatInstance?.rendered) {
         // 優化效能：只有當內容 (content)、密語對象 (whisper) 或盲骰狀態 (blind) 改變時，才需要重繪
         // 其他更新 (如 flags 變動) 如果不影響顯示則忽略
@@ -101,3 +110,9 @@ Hooks.on("updateChatMessage", (message, changes, options, userId) => {
 
 // 當 GM 修改 "hideNativeSidebar" 設定時觸發，更新側邊聊天欄顯示
 Hooks.on("YCIO_UpdateSidebarVisibility", updateNativeSidebarVisibility);
+
+Hooks.on("updateSetting", (setting) => {
+    if (setting?.key === "yuuko-chat-interface-overhaul.rpTextLog") {
+        Hooks.callAll("YCIO_RPLogUpdated");
+    }
+});

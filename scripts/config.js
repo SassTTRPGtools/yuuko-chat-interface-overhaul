@@ -52,6 +52,14 @@ export function registerSettings() {
         default: "#000000"    // 預設黑色
     });
 
+    // 6. RP 專用文字聊天紀錄 (與原生 ChatMessage 分離)
+    game.settings.register(MODULE_ID, "rpTextLog", {
+        scope: "world",
+        config: false,
+        type: Array,
+        default: []
+    });
+
     // --- 操作設定 ---
 
     // 切換 Enter/Shift+Enter 送出行為 (Client)
@@ -192,6 +200,20 @@ export function registerSettings() {
         onChange: () => {
             Hooks.callAll("YCIO_UpdateStyle");
             ui.notifications.info(game.i18n.localize("YCIO.Settings.StyleOverride.Changed"));
+        }
+    });
+
+    // RP 純文字模式：啟用後只使用模組獨立文字訊息流，不讀寫原生 ChatMessage。
+    game.settings.register(MODULE_ID, "rpTextOnlyMode", {
+        name: "RP 純文字模式",
+        hint: "啟用後只顯示玩家/GM 的文字訊息，排除骰子、卡片與角色表輸出，並與原生聊天視窗分離。",
+        scope: "world",
+        config: true,
+        type: Boolean,
+        default: true,
+        onChange: () => {
+            Hooks.callAll("YCIO_RPModeChanged");
+            ui.notifications.info("YCIO | RP 純文字模式已切換，聊天視窗將重新整理。");
         }
     });
 
