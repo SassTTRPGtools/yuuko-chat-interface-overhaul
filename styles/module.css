@@ -59,6 +59,40 @@
     scrollbar-color: #444 transparent;
 }
 
+.YCIO-floating-chat-window .YCIO-tabs-container {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.YCIO-floating-chat-window .YCIO-tabs-container .tabs {
+    flex: 1;
+    min-width: 0;
+}
+
+.YCIO-floating-chat-window .YCIO-tab-scroll-btn {
+    flex: 0 0 auto;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: #333;
+    color: #aaa;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.YCIO-floating-chat-window .YCIO-tab-scroll-btn:hover:not(:disabled) {
+    color: #fff;
+    background: #444;
+}
+
+.YCIO-floating-chat-window .YCIO-tab-scroll-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .YCIO-floating-chat-window .tabs::-webkit-scrollbar {
     height: 2px;
 }

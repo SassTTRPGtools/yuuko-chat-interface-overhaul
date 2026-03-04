@@ -1,15 +1,25 @@
-<nav class="tabs">
-    {{!-- OOC 分頁：固定存在，點擊時不切換場景，但過濾無 Token 發言 --}}
-    <a class="item {{#if (eq activeTab 'ooc')}}active{{/if}}" data-tab="ooc">
-        <span class="YCIO-unread-dot {{#if oocHasUnread}}visible{{/if}}"></span>
-        <i class="fas fa-comment-slash"></i> {{localize 'YCIO.Tabs.OOC'}}
-    </a>
+<div class="YCIO-tabs-container">
+    <button type="button" class="YCIO-tab-scroll-btn YCIO-tab-scroll-left" aria-label="Scroll tabs left" title="Scroll tabs left">
+        <i class="fas fa-chevron-left"></i>
+    </button>
 
-    {{!-- 場景分頁：動態生成 --}}
-    {{#each scenes}}
-    <a class="item {{#if this.active}}active{{/if}}" data-tab="{{this.id}}" title="{{this.name}}">
-        <span class="YCIO-unread-dot {{#if this.hasUnread}}visible{{/if}}"></span>
-        {{this.name}}
-    </a>
-    {{/each}}
-</nav>
+    <nav class="tabs">
+        {{!-- OOC 分頁：固定存在，點擊時不切換場景，但過濾無 Token 發言 --}}
+        <a class="item {{#if (eq activeTab 'ooc')}}active{{/if}}" data-tab="ooc">
+            <span class="YCIO-unread-dot {{#if oocHasUnread}}visible{{/if}}"></span>
+            <i class="fas fa-comment-slash"></i> {{localize 'YCIO.Tabs.OOC'}}
+        </a>
+
+        {{!-- 場景分頁：動態生成 --}}
+        {{#each scenes}}
+        <a class="item {{#if this.active}}active{{/if}}" data-tab="{{this.id}}" title="{{this.name}}">
+            <span class="YCIO-unread-dot {{#if this.hasUnread}}visible{{/if}}"></span>
+            {{this.name}}
+        </a>
+        {{/each}}
+    </nav>
+
+    <button type="button" class="YCIO-tab-scroll-btn YCIO-tab-scroll-right" aria-label="Scroll tabs right" title="Scroll tabs right">
+        <i class="fas fa-chevron-right"></i>
+    </button>
+</div>

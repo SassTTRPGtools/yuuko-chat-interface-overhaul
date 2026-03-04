@@ -88,6 +88,7 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
         this._lastSpeakerValue = null;      // 記錄上一次的發言身分，預設為 null
         this._lastFlashTime = 0;            // 記錄上一次觸發閃爍的時間
         this._scrollCheckInterval = null;   // 捲動檢查計時器
+        this._tabsResizeHandler = null;     // 分頁捲動按鈕狀態更新 (resize)
 
         // --- 打字狀態變數 ---
         this._typingTimeout = null;         // 倒數計時器
@@ -351,7 +352,7 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
      */
     async _prepareContext(_options) {
         // 1. 準備場景列表 (給 chat-tabs.hbs 使用)
-        const scenes = game.scenes.filter(s => s.visible || game.user.isGM).map(s => ({
+        const scenes = game.scenes.filter(s => s.navigation).map(s => ({
             id: s.id,
             name: s.navName || s.name,
             active: s.id === this.activeTab,
@@ -794,6 +795,70 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
                     this.changeTab(tabId);
                 });
             });
+
+            const tabsNav = this.element.querySelector(".tabs");
+            const leftBtn = this.element.querySelector(".YCIO-tab-scroll-left");
+            const rightBtn = this.element.querySelector(".YCIO-tab-scroll-right");
+
+            if (tabsNav && leftBtn && rightBtn) {
+                const updateScrollButtons = () => {
+                    const maxScrollLeft = Math.max(0, tabsNav.scrollWidth - tabsNav.clientWidth);
+                    const canScroll = maxScrollLeft > 2;
+                    leftBtn.disabled = !canScroll || tabsNav.scrollLeft <= 1;
+                    rightBtn.disabled = !canScroll || tabsNav.scrollLeft >= (maxScrollLeft - 1);
+                };
+
+                const scrollTabsByDirection = (direction) => {
+                    const step = Math.max(180, Math.floor(tabsNav.clientWidth * 0.6));
+                    tabsNav.scrollBy({
+                        left: direction * step,
+                        behavior: "smooth"
+                    });
+                };
+
+                leftBtn.addEventListener("click", (ev) => {
+                    ev.preventDefault();
+                    scrollTabsByDirection(-1);
+                });
+
+                rightBtn.addEventListener("click", (ev) => {
+                    ev.preventDefault();
+                    scrollTabsByDirection(1);
+                });
+
+                tabsNav.addEventListener("wheel", (ev) => {
+                    const maxScrollLeft = Math.max(0, tabsNav.scrollWidth - tabsNav.clientWidth);
+                    if (maxScrollLeft <= 0) return;
+
+                    const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+                    if (!delta) return;
+
+                    tabsNav.scrollBy({
+                        left: delta,
+                        behavior: "auto"
+                    });
+
+                    ev.preventDefault();
+                }, { passive: false });
+
+                tabsNav.addEventListener("scroll", updateScrollButtons);
+                if (this._tabsResizeHandler) {
+                    window.removeEventListener("resize", this._tabsResizeHandler);
+                }
+                this._tabsResizeHandler = updateScrollButtons;
+                window.addEventListener("resize", this._tabsResizeHandler);
+
+                requestAnimationFrame(() => {
+                    const activeTab = tabsNav.querySelector(".item.active");
+                    if (activeTab) {
+                        activeTab.scrollIntoView({
+                            block: "nearest",
+                            inline: "center"
+                        });
+                    }
+                    updateScrollButtons();
+                });
+            }
         }
 
         // --- D. Hooks 註冊 (只需註冊一次) ---
@@ -919,6 +984,11 @@ export class FloatingChat extends HandlebarsApplicationMixin(ApplicationV2) {
 
         // 如果傳入 force: true (例如模組卸載、或是程式碼強制關閉時)，才真正執行關閉
         if (options.force) {
+            if (this._tabsResizeHandler) {
+                window.removeEventListener("resize", this._tabsResizeHandler);
+                this._tabsResizeHandler = null;
+            }
+
             // --- 執行原本的 Hooks 清理工作 ---
             this._hooks.forEach(h => Hooks.off(h.hook, h.id));
             this._hooks = [];
