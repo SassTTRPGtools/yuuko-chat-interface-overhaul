@@ -1,9 +1,9 @@
 /**
  * scripts/chat-exporter.js
- * 負責處理聊天紀錄的導出、圖片 Base64 轉換與 HTML 檔案生成
+ * 負責處理 RP 聊天紀錄的導出、圖片 Base64 轉換與 HTML 檔案生成
  */
 
-import { enrichMessageHTML } from "./chat-helpers.js";
+import { getRpTextLog, getVisibleRpTextMessages } from "./rp-chat-service.js";
 import { MODULE_ID } from "./config.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -29,18 +29,35 @@ export class ChatExportDialog extends HandlebarsApplicationMixin(ApplicationV2) 
     };
 
     async _prepareContext(_options) {
-        // 準備場景列表供 GM 勾選
-        // 包含 OOC 與所有場景 (不管權限，因為是 GM)
-        const tabs = [
-            { id: "ooc", label: game.i18n.localize("YCIO.Exporter.OOCLabel"), checked: true }
-        ];
+        // 從 RP 日誌中讀取所有存在的分頁 ID
+        const rpLog = getRpTextLog();
+        const tabIds = new Set();
+        
+        rpLog.forEach(message => {
+            if (message.tabId) {
+                tabIds.add(message.tabId);
+            }
+        });
 
-        game.scenes.forEach(s => {
-            tabs.push({
-                id: s.id,
-                label: s.navName || s.name,
-                checked: true // 預設全選
-            });
+        // 如果沒有訊息，至少保留 "ooc"
+        if (tabIds.size === 0) {
+            tabIds.add("ooc");
+        }
+
+        // 轉換為 UI 所需的格式
+        const tabs = Array.from(tabIds).map(tabId => ({
+            id: tabId,
+            label: tabId === "ooc" 
+                ? game.i18n.localize("YCIO.Exporter.OOCLabel") 
+                : (game.scenes.get(tabId)?.navName || game.scenes.get(tabId)?.name || tabId),
+            checked: true // 預設全選
+        }));
+
+        // 按 OOC 優先排序
+        tabs.sort((a, b) => {
+            if (a.id === "ooc") return -1;
+            if (b.id === "ooc") return 1;
+            return a.label.localeCompare(b.label);
         });
 
         return { tabs };
@@ -164,7 +181,7 @@ class ChatExporter {
         </div>
     </div>
     <script>
-        // A. 簡單的分頁切換邏輯
+        // 簡單的分頁切換邏輯
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
             document.querySelectorAll('.export-nav button').forEach(el => el.classList.remove('active'));
@@ -175,33 +192,6 @@ class ChatExporter {
             const btn = document.querySelector('.export-nav button[data-tab="' + tabId + '"]');
             if (btn) btn.classList.add('active');
         }
-
-        // B. 通用擲骰展開互動 (Event Delegation)
-        // 監聽整個頁面的點擊事件，不用對每個骰子綁定
-        document.addEventListener('click', function(e) {
-            // 1. 找到被點擊的骰子區塊
-            const diceRoll = e.target.closest('.dice-roll');
-            if (!diceRoll) return;
-
-            // 2. 標準動作：切換 expanded class (適用於標準系統)
-            diceRoll.classList.toggle('expanded');
-
-            // 3. 強制動作：處理像 CoC 這種用 style="display:none" 的北爛系統
-            // 搜尋該區塊內常見的隱藏容器 class
-            const tooltips = diceRoll.querySelectorAll('.dice-tooltip');
-            
-            tooltips.forEach(tp => {
-                // 如果當前是隱藏的 (檢查行內樣式)
-                if (tp.style.display === 'none') {
-                    // 清空 display 屬性，讓它回歸 CSS 控制 (通常就會顯示了)
-                    tp.style.display = ''; 
-                } 
-                // 如果當前是顯示的 (且外層已經移除 expanded，手動把它藏回去)
-                else if (!diceRoll.classList.contains('expanded')) {
-                    tp.style.display = 'none';
-                }
-            });
-        });
         
         // 預設開啟第一個分頁
         const firstTab = "${selectedTabs[0]}";
@@ -223,37 +213,77 @@ class ChatExporter {
     }
 
     /**
-     * 處理單一分頁的訊息：撈取 -> 渲染 -> 圖片轉碼
+     * 處理單一分頁的 RP 訊息：撈取 -> 渲染 -> 圖片轉碼
      */
     async _processMessagesForTab(tabId) {
-        // 1. 撈取訊息 (複製 floating-chat.js 的過濾邏輯，但不限制數量)
-        const allMessages = game.messages.contents;
-        const targetMessages = allMessages.filter(msg => {
-            // GM 導出時，通常希望能看到所有訊息，但也可以加上 msg.visible 判斷，未來再說
-            const msgSceneId = msg.speaker.scene;
-            const msgTokenId = msg.speaker.token;
-
-            if (tabId === "ooc") return !msgTokenId;
-            return msgSceneId === tabId && !!msgTokenId;
-        });
+        // 1. 撈取該分頁的所有 RP 訊息
+        const allRpMessages = getRpTextLog();
+        const tabMessages = allRpMessages.filter(m => m.tabId === tabId);
 
         // 2. 建立一個暫存的容器來處理 DOM
         const container = document.createElement("div");
 
-        for (const msg of targetMessages) {
-            // 渲染原始 HTML
-            const html = await msg.renderHTML();
-            // 注入頭像與 YCIO 結構 (重複利用既有函式)
-            enrichMessageHTML(msg, html); // 此時 html 已經變成 <li class="message ...">...</li>
-
-            container.appendChild(html);
+        // 3. 逐個渲染 RP 訊息
+        for (const rpMessage of tabMessages) {
+            const li = this._buildRPTextMessageElement(rpMessage);
+            container.appendChild(li);
         }
 
-        // 3. 將容器內的所有圖片轉為 Base64，使用 Promise.all 並行處理
+        // 4. 將容器內的所有圖片轉為 Base64，使用 Promise.all 並行處理
         const images = Array.from(container.querySelectorAll("img"));
         await Promise.all(images.map(img => this._convertImageToBase64(img)));
 
         return container.innerHTML;
+    }
+
+    /**
+     * 建立 RP 訊息的 DOM 元素（與 floating-chat.js 的邏輯相同）
+     */
+    _buildRPTextMessageElement(message) {
+        const li = document.createElement("li");
+        li.classList.add("message", "chat-message");
+        li.dataset.messageId = message.id;
+
+        // 只在有頭像 URL 時才渲染頭像欄位
+        if (message.avatarUrl) {
+            const avatarDiv = document.createElement("div");
+            avatarDiv.classList.add("message-avatar");
+            const img = document.createElement("img");
+            img.src = message.avatarUrl;
+            img.alt = message.speakerName || message.userName || "Avatar";
+            avatarDiv.appendChild(img);
+            li.appendChild(avatarDiv);
+        }
+
+        const bodyDiv = document.createElement("div");
+        bodyDiv.classList.add("message-body");
+
+        const header = document.createElement("header");
+        header.classList.add("message-header");
+
+        const sender = document.createElement("span");
+        sender.classList.add("message-sender");
+        sender.textContent = message.speakerName || message.userName || "Unknown";
+
+        const timestamp = document.createElement("time");
+        timestamp.classList.add("message-timestamp");
+        timestamp.dateTime = new Date(message.timestamp).toISOString();
+        timestamp.textContent = new Date(message.timestamp).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+
+        header.appendChild(sender);
+        header.appendChild(timestamp);
+
+        const content = document.createElement("div");
+        content.classList.add("message-content");
+        content.innerHTML = message.content || "";
+
+        bodyDiv.appendChild(header);
+        bodyDiv.appendChild(content);
+        li.appendChild(bodyDiv);
+        return li;
     }
 
     /**
