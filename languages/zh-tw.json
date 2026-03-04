@@ -135,7 +135,8 @@
       "LabelPlaceholder": "頭像註解...",
       "Confirm": "確認",
       "Current": "當前頭像：",
-      "UnlinkedWarning": "所選Token未連結角色資料<br>因此固定為Token圖片："
+      "UnlinkedWarning": "所選Token未連結角色資料<br>因此固定為Token圖片：",
+      "DragDropHint": "💡 提示： 對於GM，可直接拖曳角色表來新增頭像"
     },
     "Picker": {
       "Title": "選擇插入表符",

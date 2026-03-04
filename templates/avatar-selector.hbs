@@ -9,6 +9,13 @@
         </div>
     </header>
 
+    {{!-- GM 拖曳提示 --}}
+    {{#if isGM}}
+    <div class="drag-drop-hint">
+        {{localize "YCIO.Avatar.DragDropHint"}}
+    </div>
+    {{/if}}
+
     {{!-- 頭像列表 --}}
     <div class="avatar-grid">
         {{!-- 1. 預設頭像 --}}

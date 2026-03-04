@@ -135,7 +135,8 @@
             "LabelPlaceholder": "头像注解...",
             "Confirm": "确认",
             "Current": "当前头像：",
-            "UnlinkedWarning": "所选Token未链接角色数据<br>因此固定为Token图片："
+            "UnlinkedWarning": "所选Token未链接角色数据<br>因此固定为Token图片：",
+            "DragDropHint": "💡 提示：对于GM，可直接拖曳角色表来新增头像"
         },
         "Picker": {
             "Title": "选择插入表情",

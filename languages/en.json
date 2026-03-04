@@ -135,7 +135,8 @@
       "LabelPlaceholder": "Avatar label...",
       "Confirm": "Confirm",
       "Current": "Current Avatar:",
-      "UnlinkedWarning": "The selected Token is not linked to Actor data<br>Therefore, forced to Token image:"
+      "UnlinkedWarning": "The selected Token is not linked to Actor data<br>Therefore, forced to Token image:",
+      "DragDropHint": "💡 Tip: Drag actors from the Actor table directly to add avatars"
     },
     "Picker": {
       "Title": "Select Emote",
