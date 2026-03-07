@@ -8,6 +8,9 @@ const MAX_LOG_SIZE = 1000;
 const ALLOWED_TAGS = new Set(["B", "I", "S", "STRONG", "EM", "U", "SPAN", "BR", "IMG"]);
 const ALLOWED_IMG_CLASSES = new Set(["YCIO-inline-emote"]);
 
+// Serialize world-setting writes to avoid read-modify-write races when multiple users send at once.
+let rpAppendQueue = Promise.resolve();
+
 function stripText(text) {
     const div = document.createElement("div");
     div.innerHTML = text || "";
@@ -129,6 +132,17 @@ async function appendRpTextMessage({ content, tabId, userId, userName, speakerNa
     return message;
 }
 
+function enqueueRpTextAppend(payload) {
+    rpAppendQueue = rpAppendQueue
+        .then(() => appendRpTextMessage(payload))
+        .catch(err => {
+            console.error("YCIO | RP 訊息佇列寫入錯誤:", err);
+            throw err;
+        });
+
+    return rpAppendQueue;
+}
+
 export async function sendRpTextMessage({ content, tabId, speakerName, avatarUrl }) {
     const payload = {
         content,
@@ -140,7 +154,13 @@ export async function sendRpTextMessage({ content, tabId, speakerName, avatarUrl
     };
 
     if (game.user.isGM) {
-        return appendRpTextMessage(payload);
+        return enqueueRpTextAppend(payload);
+    }
+
+    const hasActiveGM = game.users.some(u => u.active && u.isGM);
+    if (!hasActiveGM) {
+        ui.notifications.warn("YCIO | 目前沒有在線 GM，無法接收 RP 訊息。", { permanent: false });
+        return null;
     }
 
     game.socket.emit(SOCKET_CHANNEL, {
@@ -155,6 +175,6 @@ export function initRpTextSocketBridge() {
         if (!game.user.isGM) return;
         if (!data || data.type !== SOCKET_EVENT_SEND) return;
 
-        await appendRpTextMessage(data.payload || {});
+        await enqueueRpTextAppend(data.payload || {});
     });
 }

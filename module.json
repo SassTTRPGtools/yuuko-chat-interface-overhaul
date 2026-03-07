@@ -11,6 +11,7 @@
     "canUpload": false,
     "lastUpdate": "2026-03-03"
   },
+  "socket": true,
   "esmodules": [
     "scripts/main.js"
   ],
