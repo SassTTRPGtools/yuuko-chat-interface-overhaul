@@ -111,8 +111,3 @@ Hooks.on("updateChatMessage", (message, changes, options, userId) => {
 // 當 GM 修改 "hideNativeSidebar" 設定時觸發，更新側邊聊天欄顯示
 Hooks.on("YCIO_UpdateSidebarVisibility", updateNativeSidebarVisibility);
 
-Hooks.on("updateSetting", (setting) => {
-    if (setting?.key === "yuuko-chat-interface-overhaul.rpTextLog") {
-        Hooks.callAll("YCIO_RPLogUpdated");
-    }
-});

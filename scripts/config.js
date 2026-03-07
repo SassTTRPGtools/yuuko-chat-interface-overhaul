@@ -57,7 +57,8 @@ export function registerSettings() {
         scope: "world",
         config: false,
         type: Array,
-        default: []
+        default: [],
+        onChange: () => Hooks.callAll("YCIO_RPLogUpdated")
     });
 
     // --- 操作設定 ---
